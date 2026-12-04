@@ -1,0 +1,113 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/shield"
+)
+
+type shieldWindow = shield.Window
+
+// view is a window ready for the template: every number already formatted for the language.
+type view struct {
+	Period     string
+	Complete   bool
+	Coverage   string
+	Requests   string
+	Blocked    string
+	BlockedPct string
+	Addresses  string
+	Change     string // blocked against the previous window: "+12%", "−3%", "" without one
+	Sites      []siteRow
+	Reasons    []row
+	Categories []row
+	Bots       []botRow
+}
+
+type siteRow struct{ Site, Requests, Blocked, Pct string }
+type row struct{ Key, N string }
+type botRow struct{ Name, Requests, Addresses string }
+
+func newView(lang string, loc *time.Location, w shield.Window, prev *shield.Window) *view {
+	v := &view{
+		Period:     period(lang, loc, w.Start, w.End),
+		Complete:   w.Complete,
+		Coverage:   strconv.Itoa(int(w.Coverage*100)) + "%",
+		Requests:   count(lang, w.Requests),
+		Blocked:    count(lang, w.Blocked),
+		BlockedPct: pct(lang, w.Blocked, w.Requests),
+		Addresses:  count(lang, w.Addresses),
+	}
+	if prev != nil && prev.Blocked > 0 && prev.Complete && w.Complete {
+		d := float64(w.Blocked-prev.Blocked) / float64(prev.Blocked) * 100
+		sign := "+"
+		if d < 0 {
+			sign, d = "−", -d
+		}
+		v.Change = sign + strconv.Itoa(int(d+0.5)) + "%"
+	}
+	for _, s := range w.Sites {
+		v.Sites = append(v.Sites, siteRow{s.Site, count(lang, s.Requests), count(lang, s.Blocked), pct(lang, s.Blocked, s.Requests)})
+	}
+	for _, k := range shield.Reasons {
+		if n := w.Reasons[k]; n > 0 {
+			v.Reasons = append(v.Reasons, row{k, count(lang, n)})
+		}
+	}
+	for _, k := range shield.Categories {
+		if n := w.Categories[k]; n > 0 {
+			v.Categories = append(v.Categories, row{k, count(lang, n)})
+		}
+	}
+	for _, b := range w.Bots {
+		v.Bots = append(v.Bots, botRow{b.Name, count(lang, b.Requests), count(lang, b.Addresses)})
+	}
+	return v
+}
+
+// count formats n with the language's thousands separator. Numbers from 1 to 9 show as
+// "<10": a handful of blocks says more about a small site than about the shield.
+func count(lang string, n int64) string {
+	if n > 0 && n < 10 {
+		return "<10"
+	}
+	s := strconv.FormatInt(n, 10)
+	sep := ","
+	if lang == "pt" {
+		sep = "."
+	}
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteString(sep)
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
+}
+
+func pct(lang string, part, whole int64) string {
+	if whole == 0 || part == 0 {
+		return "0%"
+	}
+	if part < 10 { // the count shows as <10; a share would give it away
+		return "–"
+	}
+	s := strconv.FormatFloat(float64(part)/float64(whole)*100, 'f', 1, 64)
+	if lang == "pt" {
+		s = strings.Replace(s, ".", ",", 1)
+	}
+	return s + "%"
+}
+
+// period writes a window as "4/12 12:00 – 5/12 00:00" (pt) or "Dec 4 12:00 – Dec 5 00:00" (en),
+// in the windows' time zone.
+func period(lang string, loc *time.Location, start, end time.Time) string {
+	f := "Jan 2 15:04"
+	if lang == "pt" {
+		f = "2/1 15:04"
+	}
+	return start.In(loc).Format(f) + " – " + end.In(loc).Format(f)
+}

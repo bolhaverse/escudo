@@ -1,0 +1,20 @@
+# Put it behind your usual reverse proxy. Settings go in .env (see .env.example).
+services:
+  escudo:
+    build: .
+    image: escudo:local
+    container_name: escudo
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    tmpfs:
+      - /tmp:size=16m
+    volumes:
+      - escudo-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  escudo-data:

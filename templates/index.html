@@ -1,0 +1,72 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.hero_a}} <em>{{.T.hero_b}}</em></h1>
+  <p class="lede">{{.T.lede}}</p>
+  {{with .W}}<p class="stamp"><i class="{{if not .Complete}}partial{{end}}"></i>{{$.T.window}} {{.Period}} · {{$.T.tz}}</p>{{end}}
+</section>
+{{with .W}}
+{{if not .Complete}}<p class="card notice">{{$.T.partial}} ({{$.T.coverage}} {{.Coverage}})</p>{{end}}
+<div class="tiles">
+  <div class="tile"><span class="lab">{{$.T.t_requests}}</span><span class="val">{{.Requests}}</span></div>
+  <div class="tile hl"><span class="lab">{{$.T.t_blocked}}</span><span class="val">{{.Blocked}}</span></div>
+  <div class="tile"><span class="lab">{{$.T.t_share}}</span><span class="val">{{.BlockedPct}}</span></div>
+  <div class="tile"><span class="lab">{{$.T.t_addresses}}</span><span class="val">{{.Addresses}}</span></div>
+  {{if .Change}}<div class="tile"><span class="lab">{{$.T.t_change}}</span><span class="val">{{.Change}}</span></div>{{end}}
+</div>
+
+<div class="cat"><h2>{{$.T.s_sites}}</h2><span class="rule"></span></div>
+<div class="card">
+<table>
+  <thead><tr><th scope="col">{{$.T.c_site}}</th><th scope="col" class="num">{{$.T.c_requests}}</th><th scope="col" class="num">{{$.T.c_blocked}}</th><th scope="col" class="num">%</th></tr></thead>
+  <tbody>{{range .Sites}}<tr><td>{{.Site}}</td><td class="num">{{.Requests}}</td><td class="num">{{.Blocked}}</td><td class="num">{{.Pct}}</td></tr>{{end}}</tbody>
+</table>
+<p class="note">{{$.T.sites_note}}</p>
+</div>
+
+{{if .Reasons}}
+<div class="cat"><h2>{{$.T.s_reasons}}</h2><span class="rule"></span></div>
+<dl class="legend">{{range .Reasons}}
+  <div><dt><span class="pill">{{index $.T (print "r_" .Key)}}</span> <strong class="count">{{.N}}</strong></dt><dd>{{index $.T (print "rd_" .Key)}}</dd></div>{{end}}
+</dl>
+{{end}}
+
+{{if .Categories}}
+<div class="cat"><h2>{{$.T.s_categories}}</h2><span class="rule"></span></div>
+<dl class="legend">{{range .Categories}}
+  <div><dt><span class="pill">{{index $.T (print "k_" .Key)}}</span> <strong class="count">{{.N}}</strong></dt><dd>{{index $.T (print "kd_" .Key)}}</dd></div>{{end}}
+</dl>
+{{end}}
+
+{{if .Bots}}
+<div class="cat"><h2>{{$.T.s_bots}}</h2><span class="rule"></span></div>
+<div class="card">
+<table>
+  <thead><tr><th scope="col">{{$.T.c_bot}}</th><th scope="col" class="num">{{$.T.c_refused}}</th><th scope="col" class="num">{{$.T.c_machines}}</th></tr></thead>
+  <tbody>{{range .Bots}}<tr><td>{{.Name}}</td><td class="num">{{.Requests}}</td><td class="num">{{.Addresses}}</td></tr>{{end}}</tbody>
+</table>
+<p class="note">{{$.T.bots_note}}</p>
+</div>
+{{end}}
+{{else}}
+<p class="card notice">{{.T.empty}}</p>
+{{end}}
+
+<div class="cat"><h2>{{.T.s_how}}</h2><span class="rule"></span></div>
+<div class="card prose">
+  <ol>
+    <li>{{.T.how_1}}</li>
+    <li>{{.T.how_2}}</li>
+    <li>{{.T.how_3}}</li>
+    <li>{{.T.how_4}}</li>
+  </ol>
+  <p>{{.T.how_after}}</p>
+</div>
+
+<div class="cat"><h2>{{.T.s_you}}</h2><span class="rule"></span></div>
+<div class="card prose">
+  <p>{{.T.you_1}}</p>
+  <p>{{.T.you_2}}</p>
+  <p>{{.T.you_3}} <a href="{{.T.help_url}}">{{.T.help_name}}</a>.</p>
+</div>
+{{template "foot" .}}

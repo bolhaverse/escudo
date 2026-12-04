@@ -1,0 +1,199 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+)
+
+const langCookie = "escudo-lang"
+
+// translations holds every text the pages show, in pt and en. A key missing in one
+// language fails TestTextsInBothLanguages.
+var translations = map[string]map[string]string{
+	"pt": {
+		"title":       "escudo da bolha",
+		"lede":        "Antes de chegar ao bolha.us, ao bolha.forum, ao jornalismo.social e aos outros serviços da bolha, cada acesso passa por um firewall de aplicação (WAF). Aqui está o que ele barrou na última janela de 12 horas. Os números são atualizados ao meio-dia e à meia-noite.",
+		"notes":       "Novidades",
+		"notes_lede":  "O que mudou em cada versão.",
+		"home":        "Início",
+		"source":      "código",
+		"kicker":      "bolha.io · escudo",
+		"hero_a":      "O que o escudo da bolha",
+		"hero_b":      "barrou",
+		"part_of":     "parte da",
+		"part_of_gcn": "parte do",
+		"error_title": "Algo deu errado",
+		"error_404":   "Página não encontrada.",
+		"error_500":   "Erro interno. Tente de novo em instantes.",
+		"error_other": "Não foi possível atender o pedido.",
+
+		"window":   "janela de",
+		"tz":       "horário de Brasília",
+		"partial":  "Esta janela está incompleta: faltaram registros de parte do período, então os números estão abaixo do real.",
+		"coverage": "cobertura",
+		"empty":    "A primeira janela de 12 horas ainda não fechou. Volte depois do meio-dia ou da meia-noite (horário de Brasília).",
+
+		"t_requests":  "acessos aos serviços",
+		"t_blocked":   "barrados pelo escudo",
+		"t_share":     "dos acessos barrados",
+		"t_addresses": "endereços barrados",
+		"t_change":    "barrados x janela anterior",
+
+		"s_sites":    "Por serviço",
+		"c_site":     "Serviço",
+		"c_requests": "Acessos",
+		"c_blocked":  "Barrados",
+		"sites_note": "Cada serviço inclui os seus subdomínios (elk.bolha.us conta em bolha.us). Números de 1 a 9 aparecem como <10.",
+
+		"s_reasons":      "Quem barrou",
+		"r_crowdsec":     "CrowdSec",
+		"rd_crowdsec":    "Endereços na lista da comunidade CrowdSec ou pegos pela nossa detecção local (raspagem em massa, ferramentas de ataque, caça a arquivos sensíveis).",
+		"r_blacklist":    "lista de bloqueio",
+		"rd_blacklist":   "Endereços, redes e robôs de ataque conhecidos que o próprio WAF já recusa.",
+		"r_dnsbl":        "DNSBL",
+		"rd_dnsbl":       "Endereços que aparecem em listas públicas de spam e abuso.",
+		"r_badbehavior":  "mau comportamento",
+		"rd_badbehavior": "Quem erra endereço demais em pouco tempo, típico de varredura, fica bloqueado por um tempo.",
+		"r_modsecurity":  "regras OWASP",
+		"rd_modsecurity": "O OWASP Core Rule Set achou assinatura de ataque no pedido (injeção, path traversal e afins).",
+		"r_limit":        "limite de ritmo",
+		"rd_limit":       "Pedidos rápidos demais, que seguram inundações.",
+		"r_other":        "outros",
+		"rd_other":       "Outros módulos do WAF.",
+
+		"s_categories": "O que tentaram",
+		"k_secrets":    "arquivos secretos",
+		"kd_secrets":   "Pedidos por arquivos que guardam senhas e chaves em servidores mal configurados (.env, .git, .aws, dumps de banco). Nada disso existe nos nossos serviços.",
+		"k_wordpress":  "WordPress e PHP",
+		"kd_wordpress": "Varreduras atrás de falhas de WordPress e de scripts PHP que não usamos.",
+		"k_admin":      "painéis de administração",
+		"kd_admin":     "Procura por painéis e consoles de administração expostos.",
+		"k_api":        "raspagem da API",
+		"kd_api":       "Coleta em massa da API pública e das páginas de perfis, hashtags e linhas do tempo.",
+		"k_other":      "outros",
+		"kd_other":     "Inundações, robôs de ataque e o restante.",
+
+		"s_bots":     "Robôs conhecidos barrados",
+		"c_bot":      "Robô",
+		"c_refused":  "Pedidos recusados",
+		"c_machines": "Máquinas",
+		"bots_note":  "Robôs comerciais de coleta de dados que reconhecemos pelo nome. Quem não está na lista entra nos números acima.",
+
+		"s_how":     "As camadas do escudo",
+		"how_1":     "Lista da comunidade: o CrowdSec é uma rede colaborativa. Quando um servidor no mundo detecta um atacante, os outros ficam sabendo, e milhares de endereços conhecidos são barrados antes de tentar qualquer coisa.",
+		"how_2":     "Detecção local: o mesmo CrowdSec lê os nossos acessos e reconhece padrões, como robô percorrendo a API em massa, ferramenta de ataque ou caça a arquivos sensíveis. Quem cai nisso é bloqueado por um tempo.",
+		"how_3":     "Leitura de cada pedido: o OWASP Core Rule Set examina o conteúdo de cada requisição atrás de assinaturas de ataque.",
+		"how_4":     "Limites de ritmo: quem pede páginas rápido demais, ou erra endereço demais em pouco tempo, é freado.",
+		"how_after": "Tudo isso roda no BunkerWeb, um WAF de código aberto. Nenhum dado de quem usa a bolha sai para terceiros: as redes colaborativas recebem só os endereços dos atacantes. Esta página guarda só totais: nenhum endereço, página pedida ou navegador.",
+
+		"s_you":     "O que isso significa para quem usa a bolha",
+		"you_1":     "No dia a dia, nada muda: o uso normal pelo navegador ou por aplicativos fica bem abaixo dos limites.",
+		"you_2":     "O que é público continua público, mas a coleta em massa por robôs comerciais é barrada quando detectada.",
+		"you_3":     "Bloqueio por engano acontece (um aplicativo mal comportado, uma rede compartilhada) e dura pouco. Se persistir, peça ajuda dizendo o serviço e o horário em",
+		"help_url":  "https://ajuda.bolha.us",
+		"help_name": "ajuda.bolha.us",
+	},
+	"en": {
+		"title":       "bolha shield",
+		"lede":        "Before reaching bolha.us, bolha.forum, jornalismo.social and the other bolha services, every request goes through a web application firewall (WAF). This is what it blocked in the latest 12-hour window. The numbers are updated at noon and midnight.",
+		"notes":       "Release notes",
+		"notes_lede":  "What changed in each version.",
+		"home":        "Home",
+		"source":      "source code",
+		"kicker":      "bolha.io · shield",
+		"hero_a":      "What the bolha shield",
+		"hero_b":      "blocked",
+		"part_of":     "part of",
+		"part_of_gcn": "part of",
+		"error_title": "Something went wrong",
+		"error_404":   "Page not found.",
+		"error_500":   "Internal error. Try again in a moment.",
+		"error_other": "The request could not be served.",
+
+		"window":   "window",
+		"tz":       "Brasília time",
+		"partial":  "This window is incomplete: logs are missing for part of it, so the numbers are below the real ones.",
+		"coverage": "coverage",
+		"empty":    "The first 12-hour window has not closed yet. Come back after noon or midnight (Brasília time).",
+
+		"t_requests":  "requests to the services",
+		"t_blocked":   "blocked by the shield",
+		"t_share":     "of requests blocked",
+		"t_addresses": "addresses blocked",
+		"t_change":    "blocked vs previous window",
+
+		"s_sites":    "By service",
+		"c_site":     "Service",
+		"c_requests": "Requests",
+		"c_blocked":  "Blocked",
+		"sites_note": "Each service includes its subdomains (elk.bolha.us counts as bolha.us). Numbers from 1 to 9 show as <10.",
+
+		"s_reasons":      "Who blocked",
+		"r_crowdsec":     "CrowdSec",
+		"rd_crowdsec":    "Addresses on the CrowdSec community list or caught by our local detection (bulk scraping, attack tools, hunting for sensitive files).",
+		"r_blacklist":    "block list",
+		"rd_blacklist":   "Known attack addresses, networks and bots that the WAF itself refuses.",
+		"r_dnsbl":        "DNSBL",
+		"rd_dnsbl":       "Addresses listed on public spam and abuse lists.",
+		"r_badbehavior":  "bad behavior",
+		"rd_badbehavior": "Anyone hitting too many wrong addresses in a short time, typical of scans, is blocked for a while.",
+		"r_modsecurity":  "OWASP rules",
+		"rd_modsecurity": "The OWASP Core Rule Set found an attack signature in the request (injection, path traversal and the like).",
+		"r_limit":        "pace limit",
+		"rd_limit":       "Requests that came too fast, which holds back floods.",
+		"r_other":        "other",
+		"rd_other":       "Other WAF modules.",
+
+		"s_categories": "What they tried",
+		"k_secrets":    "secret files",
+		"kd_secrets":   "Requests for files that hold passwords and keys on badly configured servers (.env, .git, .aws, database dumps). None of these exist on our services.",
+		"k_wordpress":  "WordPress and PHP",
+		"kd_wordpress": "Scans for WordPress flaws and PHP scripts we don't run.",
+		"k_admin":      "admin panels",
+		"kd_admin":     "Looking for exposed admin panels and consoles.",
+		"k_api":        "API scraping",
+		"kd_api":       "Bulk collection from the public API and from profile, hashtag and timeline pages.",
+		"k_other":      "other",
+		"kd_other":     "Floods, attack bots and the rest.",
+
+		"s_bots":     "Known bots blocked",
+		"c_bot":      "Bot",
+		"c_refused":  "Requests refused",
+		"c_machines": "Machines",
+		"bots_note":  "Commercial data-collection bots we recognize by name. Bots not on the list are counted in the numbers above.",
+
+		"s_how":     "The layers of the shield",
+		"how_1":     "Community list: CrowdSec is a collaborative network. When a server anywhere detects an attacker, the others learn about it, and thousands of known addresses are blocked before they try anything.",
+		"how_2":     "Local detection: the same CrowdSec reads our own traffic and recognizes patterns, such as a bot crawling the API in bulk, an attack tool or a hunt for sensitive files. Whoever matches is blocked for a while.",
+		"how_3":     "Reading every request: the OWASP Core Rule Set inspects the content of each request for attack signatures.",
+		"how_4":     "Pace limits: anyone asking for pages too fast, or hitting too many wrong addresses in a short time, is slowed down.",
+		"how_after": "All of this runs on BunkerWeb, an open source WAF. No data about bolha users goes to third parties: the collaborative networks only receive attacker addresses. This page keeps only totals: no address, requested page or browser.",
+
+		"s_you":     "What this means for bolha users",
+		"you_1":     "Day to day, nothing changes: normal use from a browser or an app stays well below the limits.",
+		"you_2":     "What is public stays public, but bulk collection by commercial bots is blocked when detected.",
+		"you_3":     "Blocks by mistake happen (a misbehaving app, a shared network) and are short. If one persists, ask for help with the service and the time at",
+		"help_url":  "https://help.bolha.us",
+		"help_name": "help.bolha.us",
+	},
+}
+
+// language picks pt or en: ?lang= (remembered in a cookie), then the cookie, then
+// the browser's Accept-Language, then ESCUDO_LANG.
+func (s *server) language(w http.ResponseWriter, r *http.Request) string {
+	if l := r.URL.Query().Get("lang"); translations[l] != nil {
+		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: l, Path: "/", MaxAge: 365 * 24 * 3600,
+			HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}) // served over HTTPS behind the proxy
+		return l
+	}
+	if c, err := r.Cookie(langCookie); err == nil && translations[c.Value] != nil {
+		return c.Value
+	}
+	for _, part := range strings.Split(r.Header.Get("Accept-Language"), ",") {
+		tag := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+		if base := strings.SplitN(tag, "-", 2)[0]; translations[base] != nil {
+			return base
+		}
+	}
+	return s.cfg.lang
+}

@@ -1,0 +1,216 @@
+// escudo shows, every 12 hours, what the WAF in front of the community's services blocked:
+// requests and blocks per site, who blocked, what was tried and which known bots were
+// refused. It reads the WAF's logs from Loki and keeps only aggregates. See README.md.
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+	_ "time/tzdata" // distroless has no zoneinfo
+
+	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/loki"
+	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/shield"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed assets
+var assetFS embed.FS
+
+// config holds every setting. All of them come from ESCUDO_* environment variables
+// (see .env.example); nothing is read from disk.
+type config struct {
+	listen string // address to listen on, host:port; ":8080" listens on every address
+	lang   string // language when the browser asks for neither pt nor en
+	family string // bolha (yellow) or gcn (red): the look, see VISUAL.md
+
+	data       string         // directory of the SQLite file
+	lokiURL    string         // Loki base URL, read only
+	lokiTenant string         // X-Scope-OrgID, when Loki is multi-tenant
+	loc        *time.Location // windows start at 00:00 and 12:00 here
+	since      time.Time      // with an empty database, collect from here (else only the last window)
+	shield     shield.Config
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func loadConfig() (config, error) {
+	c := config{
+		listen: env("ESCUDO_LISTEN", ":8080"),
+		lang:   env("ESCUDO_LANG", "en"),
+		family: env("ESCUDO_FAMILY", "bolha"),
+	}
+	if c.family != "bolha" && c.family != "gcn" {
+		return c, fmt.Errorf("ESCUDO_FAMILY must be bolha or gcn, got %q", c.family)
+	}
+	if _, _, err := net.SplitHostPort(c.listen); err != nil {
+		return c, fmt.Errorf("ESCUDO_LISTEN must be host:port or :port, got %q", c.listen)
+	}
+	if _, ok := translations[c.lang]; !ok {
+		return c, fmt.Errorf("ESCUDO_LANG must be pt or en, got %q", c.lang)
+	}
+	c.data = env("ESCUDO_DATA", "/data")
+	c.lokiURL = os.Getenv("ESCUDO_LOKI_URL")
+	if u, err := url.Parse(c.lokiURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return c, fmt.Errorf("ESCUDO_LOKI_URL must be the Loki base URL, like http://loki.loki:3100, got %q", c.lokiURL)
+	}
+	c.lokiTenant = os.Getenv("ESCUDO_LOKI_TENANT")
+	var err error
+	if c.loc, err = time.LoadLocation(env("ESCUDO_TZ", "America/Sao_Paulo")); err != nil {
+		return c, fmt.Errorf("ESCUDO_TZ: %v", err)
+	}
+	if v := os.Getenv("ESCUDO_SINCE"); v != "" {
+		if c.since, err = parseWindow(v, c.loc); err != nil {
+			return c, fmt.Errorf("ESCUDO_SINCE: %v", err)
+		}
+	}
+	c.shield.Selector = env("ESCUDO_LOKI_SELECTOR", `{job="bunkerweb",container="bunkerweb-bunkerweb-1"}`)
+	if !shield.ValidSelector(c.shield.Selector) {
+		return c, fmt.Errorf(`ESCUDO_LOKI_SELECTOR must be like {job="bunkerweb",container="x"}, got %q`, c.shield.Selector)
+	}
+	if c.shield.Sites, err = shield.ParseSites(os.Getenv("ESCUDO_SITES")); err != nil {
+		return c, fmt.Errorf("ESCUDO_SITES must list the domains to count, like example.org,example.net: %v", err)
+	}
+	if c.shield.Bots, err = shield.ParseBots(os.Getenv("ESCUDO_BOTS")); err != nil {
+		return c, fmt.Errorf("ESCUDO_BOTS: %v", err)
+	}
+	if v := os.Getenv("ESCUDO_EXPECTED_HOSTS"); v != "" {
+		if c.shield.ExpectedHosts, err = strconv.Atoi(v); err != nil || c.shield.ExpectedHosts < 0 {
+			return c, fmt.Errorf("ESCUDO_EXPECTED_HOSTS must be a number, got %q", v)
+		}
+	}
+	return c, nil
+}
+
+// parseWindow reads a window start written as 2006-01-02T00 or 2006-01-02T12.
+func parseWindow(v string, loc *time.Location) (time.Time, error) {
+	t, err := time.ParseInLocation("2006-01-02T15", v, loc)
+	if err != nil || (t.Hour() != 0 && t.Hour() != 12) {
+		return time.Time{}, fmt.Errorf("want a window start like 2006-01-02T00 or 2006-01-02T12, got %q", v)
+	}
+	return t, nil
+}
+
+// healthURL is where the container healthcheck finds the server. It follows
+// ESCUDO_LISTEN: a wildcard or empty host means "this machine".
+func healthURL(listen string) (string, error) {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", err
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz", nil
+}
+
+func healthcheck() int {
+	u, err := healthURL(env("ESCUDO_LISTEN", ":8080"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(u) // #nosec G107 -- local health probe, URL built from our own listen address
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	health := flag.Bool("healthcheck", false, "probe the local server and exit (for the container healthcheck)")
+	window := flag.String("window", "", "read one window (2006-01-02T00 or T12) from Loki, print it as JSON and exit; saves nothing")
+	flag.Parse()
+	if *health {
+		os.Exit(healthcheck())
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	lk := loki.New(cfg.lokiURL, cfg.lokiTenant)
+	if *window != "" {
+		os.Exit(printWindow(cfg, lk, *window))
+	}
+	tmpl, err := parseTemplates()
+	if err != nil {
+		log.Fatal(err)
+	}
+	st, err := openStore(filepath.Join(cfg.data, "escudo.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{
+		Addr:              cfg.listen,
+		Handler:           newServer(cfg, tmpl, st).routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second, // keep every handler's own budget below this
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go (&worker{cfg: cfg, store: st, lk: lk}).run(ctx)
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
+	log.Printf("escudo %s listening on %s", version, cfg.listen)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}
+
+func printWindow(cfg config, lk *loki.Client, v string) int {
+	start, err := parseWindow(v, cfg.loc)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	w, err := shield.Collect(ctx, lk, cfg.shield, start, shield.Next(start, cfg.loc))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	enc.Encode(struct {
+		shield.Window
+		Hosts int `json:"hosts"`
+	}{w, w.Hosts}) // #nosec G104 -- stdout
+	return 0
+}
