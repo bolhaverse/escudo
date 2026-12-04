@@ -17,8 +17,7 @@ from Loki and keeps only totals. It runs at escudo.bolha.io for the bolha.us com
 ## Using it
 
 Open the site: the home page shows the newest 12-hour window (00:00–12:00 and 12:00–24:00 in
-`ESCUDO_TZ`). A window whose logs have gaps is marked as incomplete. Numbers from 1 to 9 show as
-"<10". The same data, raw, is public JSON:
+`ESCUDO_TZ`). A window whose logs have gaps is marked as incomplete. The same data, raw, is public JSON:
 
 - `GET /api/v1/windows/latest`: the newest window;
 - `GET /api/v1/windows?limit=N`: the newest N windows (1–60, default 14);

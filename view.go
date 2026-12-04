@@ -67,11 +67,10 @@ func newView(lang string, loc *time.Location, w shield.Window, prev *shield.Wind
 	return v
 }
 
-// count formats n with the language's thousands separator. Numbers from 1 to 9 show as
-// "<10": a handful of blocks says more about a small site than about the shield.
+// count formats n with the language's thousands separator; "–" when unknown (-1).
 func count(lang string, n int64) string {
-	if n > 0 && n < 10 {
-		return "<10"
+	if n < 0 {
+		return "–"
 	}
 	s := strconv.FormatInt(n, 10)
 	sep := ","
@@ -89,11 +88,8 @@ func count(lang string, n int64) string {
 }
 
 func pct(lang string, part, whole int64) string {
-	if whole == 0 || part == 0 {
+	if whole == 0 {
 		return "0%"
-	}
-	if part < 10 { // the count shows as <10; a share would give it away
-		return "–"
 	}
 	s := strconv.FormatFloat(float64(part)/float64(whole)*100, 'f', 1, 64)
 	if lang == "pt" {

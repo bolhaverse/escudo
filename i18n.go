@@ -43,7 +43,7 @@ var translations = map[string]map[string]string{
 		"c_site":     "Serviço",
 		"c_requests": "Acessos",
 		"c_blocked":  "Barrados",
-		"sites_note": "Cada serviço inclui os seus subdomínios (elk.bolha.us conta em bolha.us). Números de 1 a 9 aparecem como <10.",
+		"sites_note": "Cada serviço inclui os seus subdomínios (elk.bolha.us conta em bolha.us).",
 
 		"s_reasons":      "Quem barrou",
 		"r_crowdsec":     "CrowdSec",
@@ -77,7 +77,7 @@ var translations = map[string]map[string]string{
 		"c_bot":      "Robô",
 		"c_refused":  "Pedidos recusados",
 		"c_machines": "Máquinas",
-		"bots_note":  "Robôs comerciais de coleta de dados que reconhecemos pelo nome. Quem não está na lista entra nos números acima.",
+		"bots_note":  "Robôs comerciais de coleta de dados que reconhecemos pelo nome, com os pedidos deles que o escudo recusou. Esses pedidos também estão nos números acima.",
 
 		"s_how":     "As camadas do escudo",
 		"how_1":     "Lista da comunidade: o CrowdSec é uma rede colaborativa. Quando um servidor no mundo detecta um atacante, os outros ficam sabendo, e milhares de endereços conhecidos são barrados antes de tentar qualquer coisa.",
@@ -126,7 +126,7 @@ var translations = map[string]map[string]string{
 		"c_site":     "Service",
 		"c_requests": "Requests",
 		"c_blocked":  "Blocked",
-		"sites_note": "Each service includes its subdomains (elk.bolha.us counts as bolha.us). Numbers from 1 to 9 show as <10.",
+		"sites_note": "Each service includes its subdomains (elk.bolha.us counts as bolha.us).",
 
 		"s_reasons":      "Who blocked",
 		"r_crowdsec":     "CrowdSec",
@@ -160,7 +160,7 @@ var translations = map[string]map[string]string{
 		"c_bot":      "Bot",
 		"c_refused":  "Requests refused",
 		"c_machines": "Machines",
-		"bots_note":  "Commercial data-collection bots we recognize by name. Bots not on the list are counted in the numbers above.",
+		"bots_note":  "Commercial data-collection bots we recognize by name, with their requests the shield refused. These requests are also in the numbers above.",
 
 		"s_how":     "The layers of the shield",
 		"how_1":     "Community list: CrowdSec is a collaborative network. When a server anywhere detects an attacker, the others learn about it, and thousands of known addresses are blocked before they try anything.",

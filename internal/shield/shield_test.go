@@ -228,3 +228,14 @@ func TestParse(t *testing.T) {
 		t.Error("ValidSelector")
 	}
 }
+
+// A failed distinct-address count leaves the number unknown and keeps the window.
+func TestAddressesBestEffort(t *testing.T) {
+	f := newFake(testCfg)
+	f.failOn = "addresses"
+	f.cover = []loki.Series{full("a")}
+	w, err := Collect(context.Background(), f, testCfg, time.Now(), time.Now())
+	if err != nil || w.Addresses != -1 {
+		t.Fatalf("addresses failure: %v %d", err, w.Addresses)
+	}
+}

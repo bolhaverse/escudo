@@ -6,6 +6,7 @@ package shield
 import (
 	"context"
 	"fmt"
+	"log"
 	"regexp"
 	"sort"
 	"strings"
@@ -115,7 +116,7 @@ type Site struct {
 type BotCount struct {
 	Name      string `json:"name"`
 	Requests  int64  `json:"requests"`
-	Addresses int64  `json:"addresses"`
+	Addresses int64  `json:"addresses"` // -1 when unknown
 }
 
 // Window is everything the page shows about one 12-hour window.
@@ -128,7 +129,7 @@ type Window struct {
 	Complete    bool             `json:"complete"`
 	Requests    int64            `json:"requests"`
 	Blocked     int64            `json:"blocked"`
-	Addresses   int64            `json:"blocked_addresses"`
+	Addresses   int64            `json:"blocked_addresses"` // -1 when unknown
 	Sites       []Site           `json:"sites"`
 	Reasons     map[string]int64 `json:"reasons"`
 	Categories  map[string]int64 `json:"categories"`
@@ -162,7 +163,7 @@ const (
 	modsecLine = `ModSecurity: Access denied`
 	serverRe   = `(?:, server: |\[hostname ")(?P<server>[^,"]+)`
 	accessLine = `" [0-9]{3} [0-9-]+ "`
-	refusedRe  = `" (?:403|429|444) [0-9-]+ "`
+	refusedRe  = `" (?:403|444) [0-9-]+ "` // what BunkerWeb answers a denied request
 )
 
 // blocked is every verdict line of the configured sites.
@@ -278,8 +279,11 @@ func Collect(ctx context.Context, lk Querier, c Config, start, end time.Time) (W
 		return w.Sites[i].Site < w.Sites[j].Site
 	})
 
+	// distinct addresses can hit Loki's series limit on a heavy day: then the window keeps
+	// its other numbers and this one is unknown (-1), instead of stalling every later window
 	if w.Addresses, err = scalar(run("addresses")); err != nil {
-		return w, err
+		log.Printf("shield: %v (addresses left unknown)", err)
+		w.Addresses = -1
 	}
 	var named int64
 	for _, cat := range Categories {
@@ -302,7 +306,8 @@ func Collect(ctx context.Context, lk Querier, c Config, start, end time.Time) (W
 		}
 		addr, err := scalar(run(fmt.Sprintf("bot:%d:addresses", i)))
 		if err != nil {
-			return w, err
+			log.Printf("shield: %v (addresses left unknown)", err)
+			addr = -1
 		}
 		if req > 0 {
 			w.Bots = append(w.Bots, BotCount{Name: b.Name, Requests: req, Addresses: addr})

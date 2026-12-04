@@ -27,7 +27,7 @@ func TestHomeShowsWindow(t *testing.T) {
 	s1 := time.Date(2026, 12, 4, 0, 0, 0, 0, loc)
 	ts := testServer(t, sample(s1, 1000, true), sample(s1.Add(12*time.Hour), 1200, true))
 	_, body := get(t, ts.URL+"/?lang=pt")
-	for _, want := range []string{"1.234.567", "1.200", "example.org", "&lt;10", "&#43;20%", "Crawly", "4/12 12:00 – 5/12 00:00", "regras OWASP", "arquivos secretos", "ajuda.bolha.us"} {
+	for _, want := range []string{"1.234.567", "1.200", "example.org", "&#43;20%", "Crawly", "4/12 12:00 – 5/12 00:00", "regras OWASP", "arquivos secretos", "ajuda.bolha.us"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pt page lacks %q", want)
 		}
