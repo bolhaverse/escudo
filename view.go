@@ -24,7 +24,16 @@ type view struct {
 	Reasons    []row
 	Categories []row
 	Bots       []botRow
+	Anubis     *anubisView // nil when the window has no Anubis numbers
 }
+
+type anubisView struct {
+	Challenges, Passed, Denied string
+	Rules                      []row
+	Sites                      []anubisSiteRow
+}
+
+type anubisSiteRow struct{ Site, Challenges, Passed, Denied string }
 
 type siteRow struct{ Site, Requests, Blocked, Pct string }
 type row struct{ Key, N string }
@@ -63,6 +72,18 @@ func newView(lang string, loc *time.Location, w shield.Window, prev *shield.Wind
 	}
 	for _, b := range w.Bots {
 		v.Bots = append(v.Bots, botRow{b.Name, count(lang, b.Requests), count(lang, b.Addresses)})
+	}
+	if a := w.Anubis; a != nil {
+		av := &anubisView{Challenges: count(lang, a.Challenges), Passed: count(lang, a.Passed), Denied: count(lang, a.Denied)}
+		for _, k := range shield.AnubisRules {
+			if n := a.Rules[k]; n > 0 {
+				av.Rules = append(av.Rules, row{k, count(lang, n)})
+			}
+		}
+		for _, s := range a.Sites {
+			av.Sites = append(av.Sites, anubisSiteRow{s.Site, count(lang, s.Challenges), count(lang, s.Passed), count(lang, s.Denied)})
+		}
+		v.Anubis = av
 	}
 	return v
 }

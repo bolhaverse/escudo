@@ -3,6 +3,12 @@
 All notable changes to escudo. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/escudo:<version>-<build>`.
 
+## 0.2.0 — 2026-12-05
+
+- New block: the page challenge (Anubis). On the services' web pages, whoever gets past the WAF still has to solve a quick proof of work in the browser, and known AI bots, cloud scraping networks and requests without identification are refused outright. The page now shows, per window and per service, how many challenges were shown, how many were solved and how many requests Anubis refused, and why.
+- These requests already got past the WAF, so they are not added to "blocked".
+- Windows stored before this version get their Anubis numbers filled in automatically.
+
 ## 0.1.1 — 2026-12-04
 
 - The bolha bar (the menu of the community's services) now shows on the page: the security policy lets it load its list from this same site.

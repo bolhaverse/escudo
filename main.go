@@ -94,6 +94,10 @@ func loadConfig() (config, error) {
 	if c.shield.Bots, err = shield.ParseBots(os.Getenv("ESCUDO_BOTS")); err != nil {
 		return c, fmt.Errorf("ESCUDO_BOTS: %v", err)
 	}
+	c.shield.AnubisSelector = os.Getenv("ESCUDO_ANUBIS_SELECTOR")
+	if c.shield.AnubisSelector != "" && !shield.ValidSelector(c.shield.AnubisSelector) {
+		return c, fmt.Errorf(`ESCUDO_ANUBIS_SELECTOR must be like {container="anubis"}, got %q`, c.shield.AnubisSelector)
+	}
 	if v := os.Getenv("ESCUDO_EXPECTED_HOSTS"); v != "" {
 		if c.shield.ExpectedHosts, err = strconv.Atoi(v); err != nil || c.shield.ExpectedHosts < 0 {
 			return c, fmt.Errorf("ESCUDO_EXPECTED_HOSTS must be a number, got %q", v)

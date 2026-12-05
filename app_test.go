@@ -25,9 +25,12 @@ func sample(start time.Time, blocked int64, complete bool) shield.Window {
 func TestHomeShowsWindow(t *testing.T) {
 	loc := saoPaulo(t)
 	s1 := time.Date(2026, 12, 4, 0, 0, 0, 0, loc)
-	ts := testServer(t, sample(s1, 1000, true), sample(s1.Add(12*time.Hour), 1200, true))
+	last := sample(s1.Add(12*time.Hour), 1200, true)
+	last.Anubis = &shield.Anubis{Challenges: 34908, Passed: 4260, Denied: 2664,
+		Rules: map[string]int64{"ai": 1508, "cloud": 866}, Sites: []shield.AnubisSite{{Site: "example.org", Challenges: 34908, Passed: 4260, Denied: 2664}}}
+	ts := testServer(t, sample(s1, 1000, true), last)
 	_, body := get(t, ts.URL+"/?lang=pt")
-	for _, want := range []string{"1.234.567", "1.200", "example.org", "&#43;20%", "Crawly", "4/12 12:00 – 5/12 00:00", "regras OWASP", "arquivos secretos", "ajuda.bolha.us"} {
+	for _, want := range []string{"34.908", "robôs de IA", "redes de nuvem", "recusados pelo Anubis", "1.234.567", "1.200", "example.org", "&#43;20%", "Crawly", "4/12 12:00 – 5/12 00:00", "regras OWASP", "arquivos secretos", "ajuda.bolha.us"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pt page lacks %q", want)
 		}
@@ -40,6 +43,11 @@ func TestHomeShowsWindow(t *testing.T) {
 	}
 	if strings.Contains(body, "incomplete") {
 		t.Error("complete window shown as incomplete")
+	}
+	if ts := testServer(t, sample(s1, 1000, true)); true {
+		if _, body := get(t, ts.URL+"/?lang=en"); strings.Contains(body, "refused by Anubis") {
+			t.Error("a window without Anubis numbers must not show the Anubis block")
+		}
 	}
 }
 
@@ -111,7 +119,7 @@ type fakeLoki struct{ calls int }
 
 func (f *fakeLoki) Instant(context.Context, string, time.Time) ([]loki.Sample, error) {
 	f.calls++
-	return []loki.Sample{{Labels: map[string]string{"vhost": "example.org", "server": "example.org", "reason": "crowdsec"}, Value: 10}}, nil
+	return []loki.Sample{{Labels: map[string]string{"vhost": "example.org", "server": "example.org", "reason": "crowdsec", "msg": "explicit deny"}, Value: 10}}, nil
 }
 
 func (f *fakeLoki) Range(context.Context, string, time.Time, time.Time, time.Duration) ([]loki.Series, error) {
@@ -172,5 +180,44 @@ func TestConfigRequired(t *testing.T) {
 	t.Setenv("ESCUDO_SINCE", "2026-12-04T12")
 	if c, err := loadConfig(); err != nil || c.since.Hour() != 12 {
 		t.Fatalf("since: %v %v", c.since, err)
+	}
+}
+
+func TestWorkerFillsAnubis(t *testing.T) {
+	loc := saoPaulo(t)
+	srv := newTestServer(t, "bolha")
+	cfg := srv.cfg
+	cfg.shield = shield.Config{Selector: `{job="waf"}`, Sites: []string{"example.org"}}
+	now := time.Date(2026, 12, 5, 0, 20, 0, 0, loc)
+	(&worker{cfg: cfg, store: srv.store, lk: &fakeLoki{}}).tick(context.Background(), now)
+	ws, _ := srv.store.recent(10)
+	if len(ws) != 1 || ws[0].Anubis != nil {
+		t.Fatalf("without a selector there are no Anubis numbers: %+v", ws)
+	}
+	before := ws[0]
+	// the selector set later: the stored window gets its Anubis numbers, the rest untouched
+	cfg.shield.AnubisSelector = `{container="anubis"}`
+	lk := &fakeLoki{}
+	(&worker{cfg: cfg, store: srv.store, lk: lk}).tick(context.Background(), now.Add(10*time.Minute))
+	ws, _ = srv.store.recent(10)
+	if len(ws) != 1 || ws[0].Anubis == nil || ws[0].Anubis.Denied != 10 || lk.calls != 1 {
+		t.Fatalf("Anubis not filled in with one query: calls %d, %+v", lk.calls, ws[0].Anubis)
+	}
+	if ws[0].Requests != before.Requests || ws[0].Blocked != before.Blocked || !ws[0].CollectedAt.Equal(before.CollectedAt) {
+		t.Fatal("filling Anubis in must not touch the WAF numbers")
+	}
+	(&worker{cfg: cfg, store: srv.store, lk: lk}).tick(context.Background(), now.Add(20*time.Minute))
+	if lk.calls != 1 {
+		t.Fatal("a window with Anubis numbers is queried again")
+	}
+	// too old for Loki: left alone
+	srv2 := newTestServer(t, "bolha")
+	cfg.shield.AnubisSelector = ""
+	(&worker{cfg: cfg, store: srv2.store, lk: &fakeLoki{}}).tick(context.Background(), now)
+	cfg.shield.AnubisSelector = `{container="anubis"}`
+	lk = &fakeLoki{}
+	(&worker{cfg: cfg, store: srv2.store, lk: lk}).fillAnubis(context.Background(), now.Add(14*24*time.Hour))
+	if lk.calls != 0 {
+		t.Fatal("a window older than Loki keeps must not be re-read")
 	}
 }

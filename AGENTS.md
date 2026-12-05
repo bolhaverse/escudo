@@ -73,6 +73,9 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 - **Only the configured sites count.** Every query filters on ESCUDO_SITES; hosts outside it are
   dropped. The repository holds no list of our sites or of sites we leave out.
 - **"Blocked" is a WAF verdict**, not a status code: the apps' own 403s are not the shield's.
+  Anubis sits behind the WAF: its numbers are a block of their own, never added to "blocked".
+- **Anubis rule names are folded** into a closed set of kinds (`AnubisRules`): a rule name from
+  the policy file is never published as is.
 - **One writer**: the worker in the web process (docs/decisions/0003-one-process.md).
 
 ## Releasing

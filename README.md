@@ -80,9 +80,17 @@ without exposing anything about the people being protected or the ones being blo
    WAF's verdicts (`denied access from <plugin>`, `is banned with reason`, ModSecurity
    `Access denied`) per site. "Blocked" means a WAF verdict, not any 403: the apps' own
    refusals are not the shield's work.
-3. A range query counts, per WAF host, the 5-minute slots that have logs. Below 95% for any
-   host, or fewer hosts than `ESCUDO_EXPECTED_HOSTS`, the window is incomplete.
-4. Only the totals are stored, one row per window. Pages and the API read them.
+3. When `ESCUDO_ANUBIS_SELECTOR` is set, one more query counts the Anubis events of the window
+   (`new challenge issued`, `challenge accepted`, `explicit deny`) per site, and the denials by
+   kind of rule (AI bots, cloud networks, no user agent, headless browsers, other: rule names
+   are folded into these, never published as is). Anubis sits behind the WAF, so these numbers
+   are shown apart and never added to "blocked". The query is best-effort: if it fails, the
+   window is stored without them and the worker fills them in on a later tick, as it does for
+   windows stored before the selector was set (as long as Loki still has their logs).
+4. A range query counts, per WAF host, the 5-minute slots that have logs. Below 95% for any
+   host, or fewer hosts than `ESCUDO_EXPECTED_HOSTS`, the window is incomplete. This covers the
+   WAF's logs only: a gap in the Anubis logs shows as low Anubis numbers.
+5. Only the totals are stored, one row per window. Pages and the API read them.
 
 **Components.**
 
@@ -117,6 +125,7 @@ the worker is the only writer of the SQLite file. Settings:
 | `ESCUDO_LOKI_TENANT` | | `X-Scope-OrgID`, for a multi-tenant Loki |
 | `ESCUDO_LOKI_SELECTOR` | `{job="bunkerweb",container="bunkerweb-bunkerweb-1"}` | stream of the BunkerWeb container |
 | `ESCUDO_SITES` | (required) | domains to count, comma separated; each includes its subdomains |
+| `ESCUDO_ANUBIS_SELECTOR` | | stream of the Anubis containers (e.g. `{container="anubis"}`); empty = no Anubis block |
 | `ESCUDO_BOTS` | | bots shown by name: `Name=piece of the user agent;…` |
 | `ESCUDO_EXPECTED_HOSTS` | `0` | WAF hosts that must have logs for a window to be complete |
 | `ESCUDO_TZ` | `America/Sao_Paulo` | windows start at 00:00 and 12:00 here |

@@ -48,6 +48,32 @@
 <p class="note">{{$.T.bots_note}}</p>
 </div>
 {{end}}
+
+{{with .Anubis}}
+<div class="cat"><h2>{{$.T.s_anubis}}</h2><span class="rule"></span></div>
+<div class="anubis">
+<p class="lede">{{$.T.anubis_lede}}</p>
+<div class="tiles">
+  <div class="tile"><span class="lab">{{$.T.a_challenges}}</span><span class="val">{{.Challenges}}</span></div>
+  <div class="tile"><span class="lab">{{$.T.a_passed}}</span><span class="val">{{.Passed}}</span></div>
+  <div class="tile hl"><span class="lab">{{$.T.a_denied}}</span><span class="val">{{.Denied}}</span></div>
+</div>
+{{if .Sites}}
+<div class="card">
+<table>
+  <thead><tr><th scope="col">{{$.T.c_site}}</th><th scope="col" class="num">{{$.T.c_challenges}}</th><th scope="col" class="num">{{$.T.c_passed}}</th><th scope="col" class="num">{{$.T.c_denied}}</th></tr></thead>
+  <tbody>{{range .Sites}}<tr><td>{{.Site}}</td><td class="num">{{.Challenges}}</td><td class="num">{{.Passed}}</td><td class="num">{{.Denied}}</td></tr>{{end}}</tbody>
+</table>
+<p class="note">{{$.T.anubis_note}}</p>
+</div>
+{{end}}
+{{if .Rules}}
+<dl class="legend">{{range .Rules}}
+  <div><dt><span class="pill">{{index $.T (print "ar_" .Key)}}</span> <strong class="count">{{.N}}</strong></dt><dd>{{index $.T (print "ard_" .Key)}}</dd></div>{{end}}
+</dl>
+{{end}}
+</div>
+{{end}}
 {{else}}
 <p class="card notice">{{.T.empty}}</p>
 {{end}}
@@ -59,6 +85,7 @@
     <li>{{.T.how_2}}</li>
     <li>{{.T.how_3}}</li>
     <li>{{.T.how_4}}</li>
+    <li>{{.T.how_5}}</li>
   </ol>
   <p>{{.T.how_after}}</p>
 </div>

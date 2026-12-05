@@ -30,10 +30,11 @@ type Bot struct {
 // Config says what to count. Sites are domains: a host counts for the longest site it equals
 // or ends with (elk.example.org counts for example.org). Nothing outside Sites is counted.
 type Config struct {
-	Selector      string // Loki stream selector of the WAF's own container
-	Sites         []string
-	Bots          []Bot
-	ExpectedHosts int // WAF hosts that must have logs for a window to be complete; 0 = any
+	Selector       string // Loki stream selector of the WAF's own container
+	Sites          []string
+	Bots           []Bot
+	ExpectedHosts  int    // WAF hosts that must have logs for a window to be complete; 0 = any
+	AnubisSelector string // Loki stream selector of the Anubis containers; "" = no Anubis numbers
 }
 
 var (
@@ -134,6 +135,7 @@ type Window struct {
 	Reasons     map[string]int64 `json:"reasons"`
 	Categories  map[string]int64 `json:"categories"`
 	Bots        []BotCount       `json:"bots"`
+	Anubis      *Anubis          `json:"anubis,omitempty"` // nil when not collected (not configured, or the query failed)
 }
 
 // Reasons, in the order the page lists them. A ban for bad behavior and the CRS
@@ -204,6 +206,9 @@ func (c Config) Queries() map[string]string {
 		refused := fmt.Sprintf("%s |~ `%s` |~ `(?i)%s` | vhost=~`%s`", c.Selector, refusedRe, regexp.QuoteMeta(b.Match), sites)
 		q[fmt.Sprintf("bot:%d:requests", i)] = fmt.Sprintf("sum(%s)", over(refused))
 		q[fmt.Sprintf("bot:%d:addresses", i)] = fmt.Sprintf("count(sum by (ip) (%s))", over(refused+" | regexp `^\\S+ (?P<ip>\\S+) `"))
+	}
+	if c.AnubisSelector != "" {
+		q["anubis"] = c.anubisQuery()
 	}
 	return q
 }
@@ -317,6 +322,13 @@ func Collect(ctx context.Context, lk Querier, c Config, start, end time.Time) (W
 
 	if w.Coverage, w.Hosts, err = coverage(ctx, lk, c, start, end); err != nil {
 		return w, err
+	}
+	// best-effort like the addresses: a failed Anubis query leaves the field nil, and the
+	// worker fills it in on a later tick
+	if c.AnubisSelector != "" {
+		if w.Anubis, err = CollectAnubis(ctx, lk, c, end); err != nil {
+			log.Printf("shield: %v (left for a later tick)", err)
+		}
 	}
 	w.Complete = w.Coverage >= 0.95 && w.Hosts >= c.ExpectedHosts && w.Hosts > 0
 	w.CollectedAt = time.Now().UTC()
