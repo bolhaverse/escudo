@@ -168,6 +168,7 @@ func TestConfigRequired(t *testing.T) {
 	for k, v := range map[string]string{
 		"ESCUDO_LOKI_URL": "loki:3100", "ESCUDO_SITES": "", "ESCUDO_BOTS": "x", "ESCUDO_TZ": "Mars/Base",
 		"ESCUDO_SINCE": "2026-12-04T08", "ESCUDO_EXPECTED_HOSTS": "-1", "ESCUDO_LOKI_SELECTOR": `{job=~".+"}`,
+		"ESCUDO_ANUBIS": "yes", "ESCUDO_ANUBIS_SELECTOR": `{container=~".+"}`,
 	} {
 		t.Run(k, func(t *testing.T) {
 			requiredEnv(t)
@@ -176,6 +177,13 @@ func TestConfigRequired(t *testing.T) {
 				t.Errorf("%s=%q accepted", k, v)
 			}
 		})
+	}
+	if c.shield.AnubisSelector != "" {
+		t.Fatal("Anubis must be off by default")
+	}
+	t.Setenv("ESCUDO_ANUBIS", "on")
+	if c, err := loadConfig(); err != nil || c.shield.AnubisSelector != `{container="anubis"}` {
+		t.Fatalf("anubis on: %q %v", c.shield.AnubisSelector, err)
 	}
 	t.Setenv("ESCUDO_SINCE", "2026-12-04T12")
 	if c, err := loadConfig(); err != nil || c.since.Hour() != 12 {

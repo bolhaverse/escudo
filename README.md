@@ -80,7 +80,7 @@ without exposing anything about the people being protected or the ones being blo
    WAF's verdicts (`denied access from <plugin>`, `is banned with reason`, ModSecurity
    `Access denied`) per site. "Blocked" means a WAF verdict, not any 403: the apps' own
    refusals are not the shield's work.
-3. When `ESCUDO_ANUBIS_SELECTOR` is set, one more query counts the Anubis events of the window
+3. When `ESCUDO_ANUBIS=on` (or `ESCUDO_ANUBIS_SELECTOR`) is set, one more query counts the Anubis events of the window
    (`new challenge issued`, `challenge accepted`, `explicit deny`) per site, and the denials by
    kind of rule (AI bots, cloud networks, no user agent, headless browsers, other: rule names
    are folded into these, never published as is). Anubis sits behind the WAF, so these numbers
@@ -125,7 +125,8 @@ the worker is the only writer of the SQLite file. Settings:
 | `ESCUDO_LOKI_TENANT` | | `X-Scope-OrgID`, for a multi-tenant Loki |
 | `ESCUDO_LOKI_SELECTOR` | `{job="bunkerweb",container="bunkerweb-bunkerweb-1"}` | stream of the BunkerWeb container |
 | `ESCUDO_SITES` | (required) | domains to count, comma separated; each includes its subdomains |
-| `ESCUDO_ANUBIS_SELECTOR` | | stream of the Anubis containers (e.g. `{container="anubis"}`); empty = no Anubis block |
+| `ESCUDO_ANUBIS` | `off` | `on` shows the Anubis block, reading `{container="anubis"}` |
+| `ESCUDO_ANUBIS_SELECTOR` | | another stream for the Anubis containers (sets `ESCUDO_ANUBIS` on) |
 | `ESCUDO_BOTS` | | bots shown by name: `Name=piece of the user agent;…` |
 | `ESCUDO_EXPECTED_HOSTS` | `0` | WAF hosts that must have logs for a window to be complete |
 | `ESCUDO_TZ` | `America/Sao_Paulo` | windows start at 00:00 and 12:00 here |

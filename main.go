@@ -94,7 +94,18 @@ func loadConfig() (config, error) {
 	if c.shield.Bots, err = shield.ParseBots(os.Getenv("ESCUDO_BOTS")); err != nil {
 		return c, fmt.Errorf("ESCUDO_BOTS: %v", err)
 	}
-	c.shield.AnubisSelector = os.Getenv("ESCUDO_ANUBIS_SELECTOR")
+	// ESCUDO_ANUBIS=on is enough with the usual container name; a selector given in the
+	// environment of a Deployment can trip a WAF in front of the Kubernetes API (JSON in a string)
+	switch v := os.Getenv("ESCUDO_ANUBIS"); v {
+	case "on":
+		c.shield.AnubisSelector = `{container="anubis"}`
+	case "", "off":
+	default:
+		return c, fmt.Errorf("ESCUDO_ANUBIS must be on or off, got %q", v)
+	}
+	if v := os.Getenv("ESCUDO_ANUBIS_SELECTOR"); v != "" {
+		c.shield.AnubisSelector = v
+	}
 	if c.shield.AnubisSelector != "" && !shield.ValidSelector(c.shield.AnubisSelector) {
 		return c, fmt.Errorf(`ESCUDO_ANUBIS_SELECTOR must be like {container="anubis"}, got %q`, c.shield.AnubisSelector)
 	}
