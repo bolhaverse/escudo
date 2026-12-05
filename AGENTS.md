@@ -13,15 +13,15 @@ docker build --build-arg BUILD=local -t escudo:local .
 ```
 
 Run it: set ESCUDO_LOKI_URL, ESCUDO_SITES and ESCUDO_DATA, `go run .` and open
-http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run . -window
-2026-12-04T12` reads one window from Loki and prints it, saving nothing.
+http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run . -hour
+2026-12-04T15` reads one hour from Loki and prints it, saving nothing.
 
 ## Map
 
 | File | What it holds |
 |---|---|
 | `main.go` | config from env (ESCUDO_LISTEN, ESCUDO_LANG, ESCUDO_FAMILY), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown |
-| `server.go` | routes (home, `/status`, `/api/v1/windows[/latest]`), security headers, panic recovery, rendering, error pages |
+| `server.go` | routes (home with `?p=` tabs, `/status`, `/api/v1/periods/{p}`, `/api/v1/hours`, `/api/v1/windows/latest`), security headers, panic recovery, rendering, error pages |
 | `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, ESCUDO_LANG |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |

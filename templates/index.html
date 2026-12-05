@@ -3,10 +3,11 @@
   <p class="kicker">{{.T.kicker}}</p>
   <h1>{{.T.hero_a}} <em>{{.T.hero_b}}</em></h1>
   <p class="lede">{{.T.lede}}</p>
-  {{with .W}}<p class="stamp"><i class="{{if not .Complete}}partial{{end}}"></i>{{$.T.window}} {{.Period}} · {{$.T.tz}}</p>{{end}}
+  {{with .W}}<p class="stamp"><i class="{{if not .Complete}}partial{{end}}"></i>{{.Period}} · {{$.T.tz}}</p>{{end}}
 </section>
+<nav class="wins" aria-label="{{.T.periods}}">{{range .Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{with .W}}
-{{if not .Complete}}<p class="card notice">{{$.T.partial}} ({{$.T.coverage}} {{.Coverage}})</p>{{end}}
+{{if not .Complete}}<p class="card notice">{{if lt .HoursIn .HoursWant}}{{printf $.T.partial_hours .HoursIn .HoursWant}}{{else}}{{$.T.partial}}{{end}} ({{$.T.coverage}} {{.Coverage}})</p>{{end}}
 <div class="tiles">
   <div class="tile"><span class="lab">{{$.T.t_requests}}</span><span class="val">{{.Requests}}</span></div>
   <div class="tile hl"><span class="lab">{{$.T.t_blocked}}</span><span class="val">{{.Blocked}}</span></div>
@@ -14,6 +15,8 @@
   <div class="tile"><span class="lab">{{$.T.t_addresses}}</span><span class="val">{{.Addresses}}</span></div>
   {{if .Change}}<div class="tile"><span class="lab">{{$.T.t_change}}</span><span class="val">{{.Change}}</span></div>{{end}}
 </div>
+
+{{if .Unknown}}<p class="note-out">{{$.T.unknown_note}}</p>{{end}}
 
 <div class="cat"><h2>{{$.T.s_sites}}</h2><span class="rule"></span></div>
 <div class="card">

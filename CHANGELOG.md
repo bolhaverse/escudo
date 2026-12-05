@@ -3,6 +3,14 @@
 All notable changes to escudo. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/escudo:<version>-<build>`.
 
+## 0.3.0 — 2026-12-05
+
+- Updated every hour instead of twice a day. Tabs pick the period: 1, 6, 12, 24 and 48 hours and 7 days; the page opens on the last 24 hours.
+- Every tab compares blocked with the period before it, once both are complete.
+- Distinct addresses and machines are shown up to 24 hours. Over longer periods they show as "–": the same address appears in many hours, so they cannot be added up.
+- A period that is still filling up (the 7-day tab in its first week) says how many of its hours are in.
+- API: `/api/v1/periods/{1h,6h,12h,24h,48h,7d}` and `/api/v1/hours`. `/api/v1/windows/latest` stays, now the rolling 12 hours; the 12-hour list `/api/v1/windows` is gone.
+
 ## 0.2.0 — 2026-12-05
 
 - New block: the page challenge (Anubis). On the services' web pages, whoever gets past the WAF still has to solve a quick proof of work in the browser, and known AI bots, cloud scraping networks and requests without identification are refused outright. The page now shows, per window and per service, how many challenges were shown, how many were solved and how many requests Anubis refused, and why.

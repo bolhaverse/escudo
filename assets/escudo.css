@@ -8,3 +8,4 @@
 .prose li{margin:0 0 8px}
 .prose p:last-child{margin-bottom:0}
 .anubis > .card,.anubis > .legend{margin-top:18px}
+.note-out{margin:14px 0 0;color:var(--text-dim);font-size:.85rem}

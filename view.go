@@ -19,7 +19,10 @@ type view struct {
 	Blocked    string
 	BlockedPct string
 	Addresses  string
-	Change     string // blocked against the previous window: "+12%", "−3%", "" without one
+	Change     string // blocked against the previous period: "+12%", "−3%", "" without one
+	HoursIn    int    // hours stored in the period
+	HoursWant  int    // hours the period spans
+	Unknown    bool   // distinct counts not available (periods past 24 hours, or a failed query)
 	Sites      []siteRow
 	Reasons    []row
 	Categories []row
@@ -48,6 +51,9 @@ func newView(lang string, loc *time.Location, w shield.Window, prev *shield.Wind
 		Blocked:    count(lang, w.Blocked),
 		BlockedPct: pct(lang, w.Blocked, w.Requests),
 		Addresses:  count(lang, w.Addresses),
+		HoursIn:    w.HoursIn,
+		HoursWant:  w.HoursWanted,
+		Unknown:    w.Addresses < 0,
 	}
 	if prev != nil && prev.Blocked > 0 && prev.Complete && w.Complete {
 		d := float64(w.Blocked-prev.Blocked) / float64(prev.Blocked) * 100
@@ -119,8 +125,8 @@ func pct(lang string, part, whole int64) string {
 	return s + "%"
 }
 
-// period writes a window as "4/12 12:00 – 5/12 00:00" (pt) or "Dec 4 12:00 – Dec 5 00:00" (en),
-// in the windows' time zone.
+// period writes a period as "4/12 12:00 – 5/12 00:00" (pt) or "Dec 4 12:00 – Dec 5 00:00"
+// (en), in the configured time zone.
 func period(lang string, loc *time.Location, start, end time.Time) string {
 	f := "Jan 2 15:04"
 	if lang == "pt" {

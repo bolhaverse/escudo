@@ -23,3 +23,12 @@ The history outlives Loki's retention and the database stays tiny. A new number 
 exists from the version that collects it on: old windows can't be re-read once Loki dropped them.
 Queries across windows (history, per-site series) decode JSON; fine at two rows a day. A change
 in the shape of the totals must keep reading old rows (missing fields are zero).
+
+## Update 2026-12-05 (0.3.0): one row per hour
+
+The stored unit is now the hour (table `hours`), so the page can offer tabs from 1 hour to 7
+days, each summed from hours. Coverage is judged over the whole period (5-minute slots with
+logs on the worst WAF host), not hour by hour, so a short gap in the log shipping does not mark
+a whole day incomplete. Distinct counts are the exception to "sum the rows": the newest hour
+also stores them over 6, 12 and 24 hours, and longer periods show them as unknown. Loki reads the
+same lines a day as before, in shorter queries; the trailing counts are the only extra load.

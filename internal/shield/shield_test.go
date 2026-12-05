@@ -23,7 +23,7 @@ type fake struct {
 
 func newFake(c Config) *fake {
 	f := &fake{byName: map[string][]loki.Sample{}, names: map[string]string{}}
-	for name, q := range c.Queries() {
+	for name, q := range c.Queries("1h") {
 		f.names[q] = name
 	}
 	return f
@@ -55,7 +55,7 @@ func s(v float64, kv ...string) loki.Sample {
 }
 
 func full(host string) loki.Series {
-	v := make([]float64, 144)
+	v := make([]float64, 12)
 	for i := range v {
 		v[i] = 1
 	}
@@ -92,7 +92,7 @@ func TestCollect(t *testing.T) {
 	f.byName["bot:0:addresses"] = []loki.Sample{s(3)}
 	f.cover = []loki.Series{full("a"), full("b")}
 	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	w, err := Collect(context.Background(), f, testCfg, start, start.Add(12*time.Hour))
+	w, err := Collect(context.Background(), f, testCfg, start, start.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestCollect(t *testing.T) {
 		t.Fatalf("bots: %+v", w.Bots)
 	}
 	for _, at := range f.atTimes {
-		if !at.Equal(start.Add(12 * time.Hour)) {
+		if !at.Equal(start.Add(time.Hour)) {
 			t.Fatalf("query evaluated at %v, want the window end", at)
 		}
 	}
@@ -121,21 +121,21 @@ func TestCollect(t *testing.T) {
 func TestCollectIncomplete(t *testing.T) {
 	f := newFake(testCfg)
 	half := full("a")
-	half.Values = half.Values[:60]
+	half.Values = half.Values[:5]
 	f.cover = []loki.Series{full("b"), half}
 	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
-	w, err := Collect(context.Background(), f, testCfg, start, start.Add(12*time.Hour))
+	w, err := Collect(context.Background(), f, testCfg, start, start.Add(time.Hour))
 	if err != nil || w.Complete || w.Coverage > 0.42 || w.Coverage < 0.41 {
 		t.Fatalf("half a host's logs must make the window incomplete: %v %+v", err, w)
 	}
 	f.cover = []loki.Series{full("a")}
 	c := testCfg
 	c.ExpectedHosts = 2
-	if w, _ := Collect(context.Background(), f, c, start, start.Add(12*time.Hour)); w.Complete {
+	if w, _ := Collect(context.Background(), f, c, start, start.Add(time.Hour)); w.Complete {
 		t.Fatal("a missing WAF host must make the window incomplete")
 	}
 	f.cover = nil
-	if w, _ := Collect(context.Background(), f, testCfg, start, start.Add(12*time.Hour)); w.Complete || w.Coverage != 0 {
+	if w, _ := Collect(context.Background(), f, testCfg, start, start.Add(time.Hour)); w.Complete || w.Coverage != 0 {
 		t.Fatal("no logs at all is not complete")
 	}
 }
@@ -143,14 +143,14 @@ func TestCollectIncomplete(t *testing.T) {
 func TestCollectError(t *testing.T) {
 	f := newFake(testCfg)
 	f.failOn = "modsecurity"
-	if _, err := Collect(context.Background(), f, testCfg, time.Now(), time.Now()); err == nil || !strings.Contains(err.Error(), "modsecurity") {
+	if _, err := Collect(context.Background(), f, testCfg, hourStart, hourStart.Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "modsecurity") {
 		t.Fatalf("a failed query must fail the window: %v", err)
 	}
 }
 
 // The queries only ever filter on configured sites and keep no address in their output.
 func TestQueries(t *testing.T) {
-	q := testCfg.Queries()
+	q := testCfg.Queries("1h")
 	for name, text := range q {
 		if !strings.HasPrefix(text, "sum") && !strings.HasPrefix(text, "count(") {
 			t.Errorf("%s is not an aggregate: %s", name, text)
@@ -161,8 +161,8 @@ func TestQueries(t *testing.T) {
 		if !strings.Contains(text, `example\.org`) {
 			t.Errorf("%s does not filter on the sites: %s", name, text)
 		}
-		if !strings.Contains(text, "[12h]") {
-			t.Errorf("%s is not over 12h: %s", name, text)
+		if !strings.Contains(text, "[1h]") {
+			t.Errorf("%s is not over 1h: %s", name, text)
 		}
 	}
 	for _, name := range []string{"requests", "denied", "banned", "modsecurity", "addresses", "category:secrets", "category:wordpress", "category:admin", "category:api", "bot:0:requests", "bot:0:addresses"} {
@@ -234,8 +234,27 @@ func TestAddressesBestEffort(t *testing.T) {
 	f := newFake(testCfg)
 	f.failOn = "addresses"
 	f.cover = []loki.Series{full("a")}
-	w, err := Collect(context.Background(), f, testCfg, time.Now(), time.Now())
+	w, err := Collect(context.Background(), f, testCfg, hourStart, hourStart.Add(time.Hour))
 	if err != nil || w.Addresses != -1 {
 		t.Fatalf("addresses failure: %v %d", err, w.Addresses)
+	}
+}
+
+var hourStart = time.Date(2026, 12, 4, 15, 0, 0, 0, time.UTC)
+
+// The trailing distinct counts run over the span asked for and stay best-effort.
+func TestTrailing(t *testing.T) {
+	f := &fake{byName: map[string][]loki.Sample{}, names: map[string]string{}}
+	for name, q := range testCfg.distinctQueries("24h") {
+		f.names[q] = name
+		if !strings.Contains(q, "[24h]") {
+			t.Errorf("%s not over 24h: %s", name, q)
+		}
+	}
+	f.byName["addresses"] = []loki.Sample{s(500)}
+	f.failOn = "bot:0:addresses"
+	d := Trailing(context.Background(), f, testCfg, hourStart, 24*time.Hour)
+	if d.Addresses != 500 || d.Bots["Crawly"] != -1 {
+		t.Fatalf("trailing: %+v", d)
 	}
 }

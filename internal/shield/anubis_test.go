@@ -16,8 +16,8 @@ var anubisCfg = func() Config {
 }()
 
 func TestAnubisQuery(t *testing.T) {
-	q := anubisCfg.Queries()["anubis"]
-	for _, want := range []string{`{container="anubis"}`, `vhost="host"`, `rule="check_result.name"`, "explicit deny", "new challenge issued", "challenge accepted", `example\.org`, "[12h]"} {
+	q := anubisCfg.Queries("1h")["anubis"]
+	for _, want := range []string{`{container="anubis"}`, `vhost="host"`, `rule="check_result.name"`, "explicit deny", "new challenge issued", "challenge accepted", `example\.org`, "[1h]"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("anubis query lacks %q: %s", want, q)
 		}
@@ -27,7 +27,7 @@ func TestAnubisQuery(t *testing.T) {
 	if strings.Contains(q, `host="host"`) && !strings.Contains(q, `vhost="host"`) {
 		t.Error("the site must be extracted as vhost")
 	}
-	if _, ok := testCfg.Queries()["anubis"]; ok {
+	if _, ok := testCfg.Queries("1h")["anubis"]; ok {
 		t.Error("no Anubis query without a selector")
 	}
 }
@@ -47,7 +47,7 @@ func TestCollectAnubis(t *testing.T) {
 	}
 	f.cover = []loki.Series{full("a")}
 	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	w, err := Collect(context.Background(), f, anubisCfg, start, start.Add(12*time.Hour))
+	w, err := Collect(context.Background(), f, anubisCfg, start, start.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,11 +71,11 @@ func TestAnubisBestEffort(t *testing.T) {
 	f.failOn = "anubis"
 	f.cover = []loki.Series{full("a")}
 	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	w, err := Collect(context.Background(), f, anubisCfg, start, start.Add(12*time.Hour))
+	w, err := Collect(context.Background(), f, anubisCfg, start, start.Add(time.Hour))
 	if err != nil || w.Anubis != nil || !w.Complete {
 		t.Fatalf("a failed Anubis query must keep the window, without Anubis: %v %+v", err, w)
 	}
-	w, _ = Collect(context.Background(), newFake(testCfg), testCfg, start, start.Add(12*time.Hour))
+	w, _ = Collect(context.Background(), newFake(testCfg), testCfg, start, start.Add(time.Hour))
 	if w.Anubis != nil {
 		t.Fatal("no Anubis numbers without a selector")
 	}

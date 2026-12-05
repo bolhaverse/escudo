@@ -42,8 +42,8 @@ type config struct {
 	data       string         // directory of the SQLite file
 	lokiURL    string         // Loki base URL, read only
 	lokiTenant string         // X-Scope-OrgID, when Loki is multi-tenant
-	loc        *time.Location // windows start at 00:00 and 12:00 here
-	since      time.Time      // with an empty database, collect from here (else only the last window)
+	loc        *time.Location // hours and the page's times are in this zone
+	since      time.Time      // with an empty database, collect from this hour (else the last day)
 	shield     shield.Config
 }
 
@@ -80,7 +80,7 @@ func loadConfig() (config, error) {
 		return c, fmt.Errorf("ESCUDO_TZ: %v", err)
 	}
 	if v := os.Getenv("ESCUDO_SINCE"); v != "" {
-		if c.since, err = parseWindow(v, c.loc); err != nil {
+		if c.since, err = parseHour(v, c.loc); err != nil {
 			return c, fmt.Errorf("ESCUDO_SINCE: %v", err)
 		}
 	}
@@ -117,11 +117,11 @@ func loadConfig() (config, error) {
 	return c, nil
 }
 
-// parseWindow reads a window start written as 2006-01-02T00 or 2006-01-02T12.
-func parseWindow(v string, loc *time.Location) (time.Time, error) {
+// parseHour reads an hour written as 2006-01-02T15.
+func parseHour(v string, loc *time.Location) (time.Time, error) {
 	t, err := time.ParseInLocation("2006-01-02T15", v, loc)
-	if err != nil || (t.Hour() != 0 && t.Hour() != 12) {
-		return time.Time{}, fmt.Errorf("want a window start like 2006-01-02T00 or 2006-01-02T12, got %q", v)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("want an hour like 2006-01-02T15, got %q", v)
 	}
 	return t, nil
 }
@@ -161,7 +161,7 @@ func healthcheck() int {
 
 func main() {
 	health := flag.Bool("healthcheck", false, "probe the local server and exit (for the container healthcheck)")
-	window := flag.String("window", "", "read one window (2006-01-02T00 or T12) from Loki, print it as JSON and exit; saves nothing")
+	hour := flag.String("hour", "", "read one hour (2006-01-02T15) from Loki, print it as JSON and exit; saves nothing")
 	flag.Parse()
 	if *health {
 		os.Exit(healthcheck())
@@ -171,8 +171,8 @@ func main() {
 		log.Fatal(err)
 	}
 	lk := loki.New(cfg.lokiURL, cfg.lokiTenant)
-	if *window != "" {
-		os.Exit(printWindow(cfg, lk, *window))
+	if *hour != "" {
+		os.Exit(printHour(cfg, lk, *hour))
 	}
 	tmpl, err := parseTemplates()
 	if err != nil {
@@ -208,15 +208,15 @@ func main() {
 	}
 }
 
-func printWindow(cfg config, lk *loki.Client, v string) int {
-	start, err := parseWindow(v, cfg.loc)
+func printHour(cfg config, lk *loki.Client, v string) int {
+	start, err := parseHour(v, cfg.loc)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	w, err := shield.Collect(ctx, lk, cfg.shield, start, shield.Next(start, cfg.loc))
+	w, err := shield.Collect(ctx, lk, cfg.shield, start, start.Add(time.Hour))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

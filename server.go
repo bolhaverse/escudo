@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/shield"
 )
 
 type server struct {
@@ -47,8 +48,13 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets)))
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /status", s.handleStatus)
-	mux.HandleFunc("GET /api/v1/windows", s.handleWindows)
-	mux.HandleFunc("GET /api/v1/windows/latest", s.handleLatest)
+	mux.HandleFunc("GET /api/v1/periods/{period}", s.handlePeriod)
+	mux.HandleFunc("GET /api/v1/hours", s.handleHours)
+	// 0.1/0.2 served 12-hour windows here; it is now the rolling 12 hours
+	mux.HandleFunc("GET /api/v1/windows/latest", func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("period", "12h")
+		s.handlePeriod(w, r)
+	})
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("escudo", version, releases))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +109,14 @@ type page struct {
 	Notes    bool
 	Releases template.HTML
 	Status   int
-	W        *view // the window on the home page; nil before the first one
+	W        *view // the period on the home page; nil before the first hour
+	Tabs     []tab
+}
+
+// tab is one period link above the numbers.
+type tab struct {
+	Name, Label, Href string
+	Current           bool
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
@@ -112,79 +125,108 @@ func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("p")
+	if name == "" {
+		name = shield.DefaultPeriod
+	}
+	if _, ok := shield.PeriodByName(name); !ok {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
 	p := s.newPage(w, r)
-	ws, err := s.store.recent(2)
+	for _, per := range shield.Periods {
+		href := "/?p=" + per.Name
+		if per.Name == shield.DefaultPeriod {
+			href = "/"
+		}
+		p.Tabs = append(p.Tabs, tab{per.Name, p.T["p_"+per.Name], href, per.Name == name})
+	}
+	snap, err := s.store.periods()
 	if err != nil {
 		log.Printf("index: %v", err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
-	if len(ws) > 0 {
-		var prev *shieldWindow
-		if len(ws) > 1 {
-			prev = &ws[1]
-		}
-		p.W = newView(p.Lang, s.cfg.loc, ws[0], prev)
+	if !snap.newest.IsZero() {
+		prev := snap.prev[name]
+		p.W = newView(p.Lang, s.cfg.loc, snap.periods[name], &prev)
 	}
 	s.render(w, http.StatusOK, "index.html", p)
 }
 
 // handleStatus is for the uptime monitor: always 200 (the container healthcheck is
-// /healthz), with "fresh" when the newest window is at most one cycle old, else "stale".
+// /healthz), with "fresh" when the newest hour is at most one cycle old, else "stale".
 func (s *server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	ws, err := s.store.recent(1)
+	snap, err := s.store.periods()
 	if err != nil {
 		log.Printf("status: %v", err)
 		fmt.Fprintln(w, "stale: database error")
 		return
 	}
-	if len(ws) == 0 {
-		fmt.Fprintln(w, "stale: no window yet")
+	if snap.newest.IsZero() {
+		fmt.Fprintln(w, "stale: no hour yet")
 		return
 	}
-	end := ws[0].End
-	if s.now().After(end.Add(12*time.Hour + 2*collectDelay + tickEvery)) {
-		fmt.Fprintf(w, "stale: newest window ended %s\n", end.UTC().Format(time.RFC3339))
+	end := snap.newest
+	if s.now().After(end.Add(time.Hour + 2*collectDelay + 2*tickEvery)) {
+		fmt.Fprintf(w, "stale: newest hour ended %s\n", end.UTC().Format(time.RFC3339))
 		return
 	}
-	fmt.Fprintf(w, "fresh: newest window ended %s\n", end.UTC().Format(time.RFC3339))
+	fmt.Fprintf(w, "fresh: newest hour ended %s\n", end.UTC().Format(time.RFC3339))
 }
 
-func (s *server) handleLatest(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.store.recent(1)
-	if err != nil {
-		log.Printf("api latest: %v", err)
-		s.jsonError(w, http.StatusInternalServerError)
-		return
-	}
-	if len(ws) == 0 {
+// periodJSON is a period as the API shows it: the summed numbers and, when the period
+// before it is complete too, how blocked changed.
+type periodJSON struct {
+	Period string `json:"period"`
+	shield.Window
+	PreviousBlocked *int64 `json:"previous_blocked,omitempty"`
+}
+
+func (s *server) handlePeriod(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("period")
+	if _, ok := shield.PeriodByName(name); !ok {
 		s.jsonError(w, http.StatusNotFound)
 		return
 	}
-	s.json(w, ws[0])
+	snap, err := s.store.periods()
+	if err != nil {
+		log.Printf("api period: %v", err)
+		s.jsonError(w, http.StatusInternalServerError)
+		return
+	}
+	if snap.newest.IsZero() {
+		s.jsonError(w, http.StatusNotFound)
+		return
+	}
+	out := periodJSON{Period: name, Window: snap.periods[name]}
+	if prev := snap.prev[name]; prev.Complete && out.Complete {
+		out.PreviousBlocked = &prev.Blocked
+	}
+	s.json(w, out)
 }
 
-func (s *server) handleWindows(w http.ResponseWriter, r *http.Request) {
-	n := 14
+func (s *server) handleHours(w http.ResponseWriter, r *http.Request) {
+	n := 24
 	if v := r.URL.Query().Get("limit"); v != "" {
 		var err error
-		if n, err = strconv.Atoi(v); err != nil || n < 1 || n > 60 {
+		if n, err = strconv.Atoi(v); err != nil || n < 1 || n > 168 {
 			s.jsonError(w, http.StatusBadRequest)
 			return
 		}
 	}
 	ws, err := s.store.recent(n)
 	if err != nil {
-		log.Printf("api windows: %v", err)
+		log.Printf("api hours: %v", err)
 		s.jsonError(w, http.StatusInternalServerError)
 		return
 	}
 	if ws == nil {
-		ws = []shieldWindow{}
+		ws = []shield.Window{}
 	}
-	s.json(w, map[string]any{"windows": ws})
+	s.json(w, map[string]any{"hours": ws})
 }
 
 func (s *server) json(w http.ResponseWriter, v any) {
