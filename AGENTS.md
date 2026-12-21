@@ -26,8 +26,8 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |
 | `templates/` | `base.html` (head/foot), one file per page, `error.html` |
-| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); app CSS/JS beside it; nothing inline |
-| `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
+| `assets/` | `style.css` (copy from open/base/ui, never edited here); app CSS/JS beside it; nothing inline |
+| `VISUAL.md` | the visual standard (copy from open/base/ui) |
 | `server_test.go`, `app_test.go` | tests for the web side, the worker and the config; `internal/shield/*_test.go` for the queries |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | how it runs |
@@ -56,7 +56,7 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 7. **Config only from env**, validated at start with a message that says what is expected.
    Secrets never in the repository, the image or the logs.
 8. **Container**: static binary, distroless nonroot (65532), read-only root, no capabilities.
-9. **The look is [VISUAL.md](VISUAL.md)**, from `open/gcn/ui`: `assets/style.css` and
+9. **The look is [VISUAL.md](VISUAL.md)**, from `open/base/ui`: `assets/style.css` and
    `VISUAL.md` are copies made by its `sync.sh` (never edit them here; app rules go in a second
    stylesheet) and its `check.sh` must pass. Light and dark, Ubuntu (from `assets/fonts/`, CSP `font-src 'self'`), header with the
    bubble, hero, cards, pills, the fixed footer, badges explained on the page. `ESCUDO_FAMILY` (`bolha` yellow, `gcn` red) sets the accent;
@@ -94,7 +94,7 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 ## Security checks
 
 CI runs `go vet`, the `gofmt` check, the tests and govulncheck in the test job, and the shared
-security stage from open/gcn/ci-templates: betterleaks, govulncheck and trivy block; gosec,
+security stage from open/base/ci-templates: betterleaks, govulncheck and trivy block; gosec,
 semgrep, hadolint, yamllint, shellcheck and poutine inform. Fix findings at the root; for a
 false positive use a narrow `#nosec G### -- reason`, never a broader exception. Before a
 release that touches sign-in, permissions, outbound requests or user content, also review it

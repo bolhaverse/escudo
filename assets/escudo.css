@@ -1,4 +1,4 @@
-/* escudo's own rules; the shared look is style.css (from open/gcn/ui, never edited here). */
+/* escudo's own rules; the shared look is style.css (from open/base/ui, never edited here). */
 .card table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .card .note{margin:0;padding:12px 16px;border-top:1px solid var(--border);color:var(--text-dim);font-size:.85rem}
 .notice{border-color:var(--warn);margin:18px 0 0;padding:14px 18px}
