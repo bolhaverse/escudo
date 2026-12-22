@@ -132,6 +132,7 @@ the worker is the only writer of the SQLite file. Settings:
 | Variable | Default | Meaning |
 |---|---|---|
 | `ESCUDO_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `ESCUDO_METRICS_LISTEN` | off | where `/metrics` (Prometheus) listens, like `:9090`; a port of its own, with no sign-in: never publish it |
 | `ESCUDO_LANG` | `en` | language when the browser asks for neither pt nor en |
 | `ESCUDO_DATA` | `/data` | directory of `escudo.db` (writable by uid 65532) |
 | `ESCUDO_LOKI_URL` | (required) | Loki base URL; only read queries are sent |

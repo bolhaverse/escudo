@@ -2,16 +2,21 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"strconv"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/shield"
 )
@@ -21,10 +26,48 @@ type server struct {
 	tmpl  *template.Template
 	store *store
 	now   func() time.Time
+
+	probes *probe.Probes // /livez, /readyz and the stop
 }
 
 func newServer(cfg config, tmpl *template.Template, st *store) *server {
-	return &server{cfg: cfg, tmpl: tmpl, store: st, now: time.Now}
+	s := &server{cfg: cfg, tmpl: tmpl, store: st, now: time.Now, probes: probe.New()}
+	s.probes.Check("database", st.db.PingContext)
+	return s
+}
+
+// newMetrics is what the ESCUDO_METRICS_LISTEN listener shows: the requests by route, the
+// database and whether the hours are coming in.
+func (s *server) newMetrics() *metrics.Registry {
+	m := metrics.New("escudo", version)
+	m.Health(s.health)
+	return m
+}
+
+func (s *server) health(ctx context.Context) api.Health {
+	h := api.Health{App: "escudo", Version: version, Checks: map[string]api.Check{
+		"database": {Status: api.StatusOK, At: api.Time(s.now())},
+		"hours":    {Status: api.StatusOK},
+	}}
+	if err := s.store.db.PingContext(ctx); err != nil {
+		log.Printf("health: database: %v", err)
+		h.Checks["database"] = api.Check{Status: api.StatusDown}
+	}
+	snap, err := s.store.periods()
+	switch {
+	case err != nil || snap.newest.IsZero():
+		h.Checks["hours"] = api.Check{Status: api.StatusDegraded}
+	case s.stale(snap.newest):
+		h.Checks["hours"] = api.Check{Status: api.StatusDegraded, At: api.Time(snap.newest)}
+	default:
+		h.Checks["hours"] = api.Check{Status: api.StatusOK, At: api.Time(snap.newest)}
+	}
+	return h
+}
+
+// stale: the newest hour ended more than one cycle ago.
+func (s *server) stale(end time.Time) bool {
+	return s.now().After(end.Add(time.Hour + 2*collectDelay + 2*tickEvery))
 }
 
 func parseTemplates() (*template.Template, error) {
@@ -33,10 +76,8 @@ func parseTemplates() (*template.Template, error) {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "ok")
-	})
+	s.probes.Register(mux)                      // /livez and /readyz
+	mux.Handle("GET /healthz", s.probes.Live()) // the old name, for the container healthcheck
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
@@ -91,7 +132,7 @@ func recoverPanics(next http.Handler) http.Handler {
 				if v == http.ErrAbortHandler {
 					panic(v)
 				}
-				log.Printf("panic: %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+				slog.Error("panic", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
 				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 			}
 		}()
@@ -170,7 +211,7 @@ func (s *server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	end := snap.newest
-	if s.now().After(end.Add(time.Hour + 2*collectDelay + 2*tickEvery)) {
+	if s.stale(end) {
 		fmt.Fprintf(w, "stale: newest hour ended %s\n", end.UTC().Format(time.RFC3339))
 		return
 	}

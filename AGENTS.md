@@ -20,7 +20,7 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (ESCUDO_LISTEN, ESCUDO_LANG, ESCUDO_FAMILY), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown |
+| `main.go` | config from env (ESCUDO_LISTEN, ESCUDO_LANG, ESCUDO_FAMILY), `-healthcheck`, the HTTP server with its timeouts, JSON logs (goweb `logkit`), the stop (goweb `probe`) |
 | `server.go` | routes (home with `?p=` tabs, `/status`, `/api/v1/periods/{p}`, `/api/v1/hours`, `/api/v1/windows/latest`), security headers, panic recovery, rendering, error pages |
 | `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, ESCUDO_LANG |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
@@ -28,6 +28,7 @@ http://127.0.0.1:8080. Settings are ESCUDO_* variables (`.env.example`). `go run
 | `templates/` | `base.html` (head/foot), one file per page, `error.html` |
 | `assets/` | `style.css` (copy from open/base/ui, never edited here); app CSS/JS beside it; nothing inline |
 | `VISUAL.md` | the visual standard (copy from open/base/ui) |
+| `ops_test.go` | `/livez`, `/readyz` and `/metrics` (goweb decisions 0018 and 0020): `/metrics` only on ESCUDO_METRICS_LISTEN, never on the app's port; labels are route patterns and check names |
 | `server_test.go`, `app_test.go` | tests for the web side, the worker and the config; `internal/shield/*_test.go` for the queries |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | how it runs |

@@ -3,6 +3,13 @@
 All notable changes to escudo. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/escudo:<version>-<build>`.
 
+## 0.4.0 — 2026-12-22
+
+- `/livez` and `/readyz`, for Kubernetes: the first says the process answers, the second that it can take requests (the database answers and it is not stopping). `/healthz` stays, the same as `/livez`.
+- A stop or an update no longer cuts the requests in progress.
+- `/metrics` for Prometheus, on a port of its own: `ESCUDO_METRICS_LISTEN` (e.g. `:9090`), off by default. Requests by route, and whether the database and the hourly numbers are well.
+- The log is one JSON object per line, plain text on a terminal.
+
 ## 0.3.1 — 2026-12-22
 
 - The shared module and the database library are current (goweb 0.35.0, SQLite). Go 1.27. Nothing changes on the page.
