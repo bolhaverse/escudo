@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
 	"gitlab.gutocarvalho.net/open/bolha/escudo/internal/shield"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
 )
 
 // One row per hour; the numbers go as JSON because they are only ever read whole

@@ -3,6 +3,10 @@
 All notable changes to escudo. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/escudo:<version>-<build>`.
 
+## 0.3.1 — 2026-12-22
+
+- The shared module and the database library are current (goweb 0.35.0, SQLite). Go 1.27. Nothing changes on the page.
+
 ## 0.3.0 — 2026-12-05
 
 - Updated every hour instead of twice a day. Tabs pick the period: 1, 6, 12, 24 and 48 hours and 7 days; the page opens on the last 24 hours.
